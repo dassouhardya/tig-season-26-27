@@ -54,10 +54,58 @@ export function parseCsv(csv) {
   return records;
 }
 
-async function fetchSheet(tab) {
+const cachePrefix = "tig-season-26-27:";
+const cacheLifetime = 24 * 60 * 60 * 1000;
+const freshFor = 60_000;
+const sheets = new Map();
+const pendingSheets = new Map();
+const prefetching = new Set();
+const sheetKey = tab => cachePrefix + (tab?.gid ?? "tabs");
+
+function readCachedSheet(tab, maxAge = cacheLifetime) {
+  const id = sheetKey(tab);
+  try {
+    const entry = sheets.get(id) ?? JSON.parse(localStorage.getItem(id));
+    if (entry && Date.now() - entry.savedAt < maxAge && Array.isArray(entry.data)) {
+      sheets.set(id, entry);
+      return entry.data;
+    }
+  } catch {}
+  return null;
+}
+
+async function downloadSheet(tab) {
   const response = await fetch(tab ? `/api/sheets?gid=${encodeURIComponent(tab.gid)}` : "/api/sheets");
   if (!response.ok) throw new Error("Couldn’t load data from Google Sheets.");
-  return tab ? parseCsv(await response.text()) : response.json();
+  const data = tab ? parseCsv(await response.text()) : await response.json();
+  const entry = { savedAt: Date.now(), data };
+  const id = sheetKey(tab);
+  sheets.set(id, entry);
+  try {
+    localStorage.setItem(id, JSON.stringify(entry));
+  } catch {}
+  return data;
+}
+
+function fetchSheet(tab) {
+  const id = sheetKey(tab);
+  if (!pendingSheets.has(id)) {
+    pendingSheets.set(id, downloadSheet(tab).finally(() => pendingSheets.delete(id)));
+  }
+  return pendingSheets.get(id);
+}
+
+function prefetchNearbyWeeks(week, period) {
+  if (!week) return;
+  const weeks = availableWeeks(period);
+  const index = weeks.findIndex(item => item.gid === week.gid);
+  for (const neighbor of [weeks[index - 1], weeks[index + 1]]) {
+    if (prefetching.size >= 2) break;
+    if (!neighbor || readCachedSheet(neighbor, freshFor) || pendingSheets.has(sheetKey(neighbor))) continue;
+    const id = sheetKey(neighbor);
+    prefetching.add(id);
+    fetchSheet(neighbor).catch(() => {}).finally(() => prefetching.delete(id));
+  }
 }
 
 export function scoresFrom(rows) {
@@ -231,7 +279,15 @@ function renderCards(data) {
   }));
 }
 
-async function renderSelection({ background = false, reloadRoster = true } = {}) {
+function renderWeek(rows) {
+  const data = scoresFrom(rows);
+  renderScores(data);
+  renderCards(data);
+  $("week-state").textContent = "";
+  $("sections").hidden = false;
+}
+
+async function renderSelection({ background = false, reloadRoster = true, forceRefresh = false } = {}) {
   const request = ++revision;
   const period = activePeriod;
   const week = activeWeek;
@@ -242,26 +298,36 @@ async function renderSelection({ background = false, reloadRoster = true } = {})
     $("week-state").textContent = week ? "Loading results…" : "No gameweek results published for this GP.";
     if (reloadRoster) $("roster").textContent = squad ? "Loading squad…" : "No squad published for this GP.";
   }
+  if (!background) {
+    const cachedRoster = squad && reloadRoster && readCachedSheet(squad);
+    const cachedWeek = week && readCachedSheet(week);
+    if (cachedRoster) renderRoster(cachedRoster);
+    if (cachedWeek) {
+      renderWeek(cachedWeek);
+      if (forceRefresh || !readCachedSheet(week, freshFor)) {
+        $("week-state").textContent = "Showing saved results while checking Google Sheets…";
+      }
+    }
+  }
   const loadRoster = async () => {
     if (!squad || !reloadRoster) return;
     try {
-      const rows = await fetchSheet(squad);
-      if (period === activePeriod && request === revision) renderRoster(rows);
+      const rows = (!forceRefresh && readCachedSheet(squad, freshFor)) || await fetchSheet(squad);
+      if (period === activePeriod && rosterTab(period)?.gid === squad.gid) renderRoster(rows);
     } catch {
-      if (period === activePeriod && request === revision && !background) $("roster").textContent = "Couldn’t load the squad.";
+      if (period === activePeriod && rosterTab(period)?.gid === squad.gid && !background && !readCachedSheet(squad)) $("roster").textContent = "Couldn’t load the squad.";
     }
   };
   const loadWeek = async () => {
     if (!week) return;
     try {
-      const data = scoresFrom(await fetchSheet(week));
-      if (request !== revision) return;
-      renderScores(data);
-      renderCards(data);
-      $("week-state").textContent = "";
-      $("sections").hidden = false;
+      const rows = (!forceRefresh && readCachedSheet(week, freshFor)) || await fetchSheet(week);
+      if (request === revision) {
+        renderWeek(rows);
+        prefetchNearbyWeeks(week, period);
+      }
     } catch {
-      if (request === revision) $("week-state").textContent = background ? "Refresh failed. Showing the last loaded results." : "Couldn’t load this gameweek. Try Refresh data.";
+      if (request === revision) $("week-state").textContent = !$("sections").hidden ? "Refresh failed. Showing the last loaded results." : "Couldn’t load this gameweek. Try Refresh data.";
     }
   };
   await Promise.all([loadRoster(), loadWeek()]);
@@ -284,13 +350,19 @@ async function refresh() {
     renderNavigation();
     $("dashboard").hidden = false;
     const background = previousPeriod === activePeriod && previousWeek === activeWeek?.gid && !$("sections").hidden;
-    await renderSelection({ background });
+    await renderSelection({ background, forceRefresh: true });
     readAt = new Date();
     $("notice").className = "";
     $("notice").textContent = `Google Sheets · Checked at ${readAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch {
+    if (!readAt && !$("dashboard").hidden && $("sections").hidden && activeWeek) {
+      $("week-state").textContent = "Couldn’t load this gameweek. Try Refresh data.";
+      if (rosterTab(activePeriod) && !readCachedSheet(rosterTab(activePeriod))) {
+        $("roster").textContent = "Couldn’t load the squad.";
+      }
+    }
     $("notice").className = "error";
-    $("notice").textContent = readAt ? "Couldn’t refresh Google Sheets. Showing previously loaded data." :
+    $("notice").textContent = (readAt || !$("sections").hidden) ? "Couldn’t refresh Google Sheets. Showing previously loaded data." :
       "Couldn’t connect to the published TIG workbook. Try Refresh data.";
   } finally {
     refreshing = false;
@@ -302,9 +374,27 @@ if (typeof document !== "undefined") {
   $("week").addEventListener("change", () => {
     live = false;
     activeWeek = availableWeeks(activePeriod).find(week => week.number === Number($("week").value));
-    renderSelection();
+    renderSelection({ reloadRoster: false });
   });
   $("refresh").addEventListener("click", refresh);
+  const cachedTabs = readCachedSheet();
+  if (cachedTabs?.length) {
+    tabs = cachedTabs;
+    activePeriod = periods.findLast(period => rosterTab(period) || availableWeeks(period).length) ?? periods[0];
+    activeWeek = availableWeeks(activePeriod).at(-1);
+    renderNavigation();
+    $("dashboard").hidden = false;
+    $("week-title").textContent = activeWeek ? `Gameweek ${activeWeek.number}` : "Gameweek results";
+    const squad = rosterTab(activePeriod);
+    const cachedRoster = squad && readCachedSheet(squad);
+    const cachedWeek = activeWeek && readCachedSheet(activeWeek);
+    $("roster").textContent = squad ? "Loading squad…" : "No squad published for this GP.";
+    if (cachedRoster) renderRoster(cachedRoster);
+    if (cachedWeek) {
+      renderWeek(cachedWeek);
+      $("notice").textContent = "Showing saved results while checking Google Sheets…";
+    }
+  }
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 300_000);
 }
