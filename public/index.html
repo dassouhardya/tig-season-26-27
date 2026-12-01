@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIG Season 26/27</title>
+<meta name="description" content="TIG squad rosters, gameweek scores, DC results, Races and head-to-head sets.">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="container masthead-inner">
+    <span class="monogram" aria-hidden="true">TIG</span>
+    <div class="masthead-title"><h1>TIG Season 26/27</h1><p>Fantasy league dashboard</p></div>
+    <button id="refresh" class="refresh" type="button">Refresh data</button>
+  </div>
+</header>
+<main class="container">
+  <p id="notice" aria-live="polite">Loading published results…</p>
+  <div id="dashboard" class="layout" hidden>
+    <aside class="sidebar">
+      <h2>GP</h2>
+      <nav id="periods" aria-label="GP"></nav>
+      <section class="team-members" aria-labelledby="members-title">
+        <h2 id="members-title">Team Members</h2>
+        <ul>
+          <li>Debreet Da</li>
+          <li>Avideep Da</li>
+          <li>Rishabh</li>
+          <li>Souhardya</li>
+        </ul>
+      </section>
+      <details id="squad" open>
+        <summary>Squad</summary>
+        <div id="roster"></div>
+      </details>
+    </aside>
+    <div class="results">
+      <div class="week-bar">
+        <div><h2 id="week-title">Gameweek results</h2><p id="period-label"></p></div>
+        <div class="week-select"><label for="week">Gameweek</label><select id="week"></select></div>
+      </div>
+      <p id="week-state" aria-live="polite"></p>
+      <div id="sections" hidden>
+        <section class="panel scores">
+          <header class="panel-head"><h3>Scores</h3><div id="score-total"></div></header>
+          <div id="score-table" class="table-wrap" tabindex="0" aria-label="Gameweek score table"></div>
+        </section>
+        <section class="panel">
+          <header class="panel-head"><h3>DC</h3></header>
+          <div id="challenges" class="cards"></div>
+        </section>
+        <section class="panel">
+          <header class="panel-head"><h3>Races &amp; H2H</h3></header>
+          <div id="matchups" class="cards"></div>
+        </section>
+        <section id="extras-panel" class="panel" hidden>
+          <header class="panel-head"><h3>Other sheet details</h3></header>
+          <div id="extras" class="cards"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
