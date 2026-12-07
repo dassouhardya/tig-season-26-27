@@ -5,9 +5,13 @@ const periods = [
   { number: 4, start: 31, end: 38 }
 ];
 const $ = id => document.getElementById(id);
-const nonempty = row => row.some(Boolean);
 const dcLabel = /^DC\s*\d*\s*(?:\(|$)/i;
 const h2hLabel = /^H2H\b/i;
+const scoreFields = new Map([
+  ["player", "Player"], ["assignment", "Assignment"], ["raw", "Raw"],
+  ["multiplier", "Multiplier"], ["final", "Final"]
+]);
+const headerAliases = { column1: "player", assignement: "assignment", multipler: "multiplier" };
 const raceLabel = /^Races?\s*:?$/i;
 const key = name => name.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 let tabs = [];
@@ -119,15 +123,19 @@ export function scoresFrom(rows) {
     row.flatMap((cell, col) => col > finalColumn && marker(cell) ? [col] : []));
   if (auxiliaryColumns.length) boundary = Math.min(...auxiliaryColumns);
   const left = shown.map(row => row.slice(0, boundary));
-  const columns = Array.from({ length: boundary }, (_, i) => i)
-    .filter(i => left.some(row => row[i]));
+  const sourceHeaders = (left[header] ?? []).map(cell => headerAliases[key(cell)] ?? key(cell));
+  const selectedFields = [...scoreFields].filter(([field]) => sourceHeaders.includes(field));
+  const columns = selectedFields.map(([field]) => sourceHeaders.indexOf(field));
+  const headers = selectedFields.map(([, title]) => title);
   const challenges = [];
   const matchups = [];
   const extras = [];
   let group;
   for (const row of shown) {
-    const cells = row.slice(boundary).filter(Boolean);
-    if (!cells.length) continue;
+    const side = row.slice(boundary);
+    const first = side.findIndex(Boolean);
+    if (first < 0) continue;
+    const cells = side.slice(first, side.findLastIndex(Boolean) + 1);
     const [title, ...values] = cells;
     if (dcLabel.test(title)) {
       challenges.push({ title, values });
@@ -144,15 +152,11 @@ export function scoresFrom(rows) {
       extras.push(cells);
     }
   }
-  const scoreRows = left.filter((row, index) => index !== header && nonempty(row));
+  const scoreRows = header < 0 ? [] : left.slice(header + 1).filter(row => columns.some(col => row[col]));
   const lineupColumn = header < 0 ? -1 : shown[header].findIndex(cell => ["player", "column1"].includes(key(cell)));
   const total = finalColumn < 0 ? undefined : scoreRows.findLast(row =>
     row[finalColumn] && Number.isFinite(Number(row[finalColumn])) &&
     (lineupColumn < 0 || !row[lineupColumn] || /^total\b/i.test(row[lineupColumn])));
-  const headers = columns.map(i => {
-    const title = shown[header]?.[i] || "";
-    return ({ column1: "Player", assignement: "Assignment", multipler: "Multiplier" })[key(title)] || title;
-  });
   return { columns, scoreRows, headers, total, finalColumn, challenges, matchups, extras };
 }
 
@@ -169,21 +173,26 @@ function availableWeeks(period) {
 }
 
 function rosterTab(period) {
-  return tabs.find(tab => tab.type === "GP" && tab.number === period.number);
+  return tabs.find(tab => tab.type === "GP" && tab.number === period?.number);
+}
+
+function publishedPeriods() {
+  return periods.filter(period => rosterTab(period) || availableWeeks(period).length);
 }
 
 function renderNavigation() {
-  $("periods").replaceChildren(...periods.map(period => {
+  $("periods").replaceChildren(...publishedPeriods().map(period => {
     const button = node("button", `GP ${period.number}`);
     button.type = "button";
+    button.dataset.period = period.number;
     button.setAttribute("aria-pressed", String(period === activePeriod));
-    button.append(node("span", rosterTab(period) || availableWeeks(period).length ? `GW ${period.start}–${period.end}` : "Upcoming"));
     button.addEventListener("click", () => {
+      if (activePeriod === period) return;
       live = false;
       activePeriod = period;
       activeWeek = availableWeeks(period).at(-1);
       renderNavigation();
-      $("periods").children[period.number - 1].focus();
+      $("periods").querySelector(`[data-period="${period.number}"]`)?.focus();
       renderSelection();
     });
     return button;
@@ -193,7 +202,6 @@ function renderNavigation() {
   if (!weeks.length) $("week").add(new Option("No published weeks", ""));
   $("week").disabled = !weeks.length;
   $("week").value = activeWeek?.number ?? "";
-  $("period-label").textContent = `GP ${activePeriod.number} · GW ${activePeriod.start}–${activePeriod.end}`;
 }
 
 function renderRoster(rows) {
@@ -217,8 +225,7 @@ function renderRoster(rows) {
 }
 
 function renderScores(data) {
-  const { columns, headers, scoreRows, total, finalColumn } = data;
-  $("score-total").textContent = total ? `Final score ${total[finalColumn]}` : "";
+  const { columns, headers, scoreRows, total } = data;
   if (!scoreRows.length) {
     $("score-table").replaceChildren(node("p", "No score rows published.", "empty"));
     return;
@@ -229,21 +236,29 @@ function renderScores(data) {
     for (const value of headers) {
       const th = node("th", value);
       th.scope = "col";
+      th.dataset.field = key(value);
+      if (["Raw", "Multiplier", "Final"].includes(value)) th.classList.add("numeric");
       head.append(th);
     }
   }
   const body = table.createTBody();
-  for (const row of scoreRows) {
+  for (const [rowIndex, row] of scoreRows.entries()) {
     const line = body.insertRow();
     if (row === total) line.className = "total";
-    columns.forEach((col, index) => { line.insertCell().textContent = row[col] || (row === total && index === 0 ? "Total" : ""); });
+    else if (rowIndex < 2) line.className = "manager";
+    columns.forEach((col, index) => {
+      const value = line.insertCell();
+      const field = headers[index];
+      if (["Raw", "Multiplier", "Final"].includes(field)) value.className = "numeric";
+      value.textContent = row[col] || (row === total && field === "Player" ? "Total" : "");
+    });
   }
   $("score-table").replaceChildren(table);
 }
 
 function card(title, className = "") {
   const element = node("article", "", `card ${className}`);
-  if (title) element.append(node("h4", title));
+  if (title) element.append(node("h3", title));
   return element;
 }
 
@@ -261,22 +276,21 @@ function renderCards(data) {
     return element;
   });
   $("challenges").replaceChildren(...(challenges.length ? challenges : [node("p", "No DC results published.", "empty")]));
-  const matchups = data.matchups.map(({ title, kind, rows }) => {
-    const element = card(title, kind);
-    for (const [label, ...values] of rows) {
-      const metric = node("p", "", "metric");
-      metric.append(node("span", label), node("strong", values.join(" · ")));
-      element.append(metric);
-    }
-    return element;
-  });
-  $("matchups").replaceChildren(...(matchups.length ? matchups : [node("p", "No Races or H2H results published.", "empty")]));
-  $("extras-panel").hidden = !data.extras.length;
-  $("extras").replaceChildren(...data.extras.map(([title, ...values]) => {
-    const element = card(title);
-    if (values.length) element.append(node("p", values.join(" · ")));
-    return element;
-  }));
+  for (const [kind, id, empty] of [
+    ["h2h", "matchups", "No H2H scores published."],
+    ["races", "races", "No race scores published."]
+  ]) {
+    const groups = data.matchups.filter(group => group.kind === kind).map(({ title, rows }) => {
+      const element = card(kind === "races" && raceLabel.test(title) ? "" : title, kind);
+      for (const [label, ...values] of rows) {
+        const metric = node("p", "", "metric");
+        metric.append(node("span", label), node("strong", values.filter(Boolean).join(" · ")));
+        element.append(metric);
+      }
+      return element;
+    });
+    $(id).replaceChildren(...(groups.length ? groups : [node("p", empty, "empty")]));
+  }
 }
 
 function renderWeek(rows) {
@@ -287,82 +301,76 @@ function renderWeek(rows) {
   $("sections").hidden = false;
 }
 
-async function renderSelection({ background = false, reloadRoster = true, forceRefresh = false } = {}) {
+async function updateRoster({ forceRefresh = false } = {}) {
+  if (!$("squad").open) return;
+  const squad = rosterTab(activePeriod);
+  const cached = squad && readCachedSheet(squad);
+  if (cached) renderRoster(cached);
+  else $("roster").textContent = squad ? "Loading squad…" : "No squad published for this GP.";
+  if (!squad || (!forceRefresh && readCachedSheet(squad, freshFor))) return;
+  try {
+    const rows = await fetchSheet(squad);
+    if (rosterTab(activePeriod)?.gid === squad.gid) renderRoster(rows);
+  } catch {
+    if (rosterTab(activePeriod)?.gid === squad.gid && !cached) $("roster").textContent = "Couldn’t load the squad.";
+  }
+}
+
+async function renderSelection({ reloadRoster = true, forceRefresh = false } = {}) {
   const request = ++revision;
   const period = activePeriod;
   const week = activeWeek;
-  const squad = rosterTab(period);
-  if (!background) {
+  const cached = week && readCachedSheet(week);
+  const fresh = cached && !forceRefresh && readCachedSheet(week, freshFor);
+
+  if (cached) renderWeek(cached);
+  else {
     $("sections").hidden = true;
-    $("week-title").textContent = week ? `Gameweek ${week.number}` : "Gameweek results";
     $("week-state").textContent = week ? "Loading results…" : "No gameweek results published for this GP.";
-    if (reloadRoster) $("roster").textContent = squad ? "Loading squad…" : "No squad published for this GP.";
   }
-  if (!background) {
-    const cachedRoster = squad && reloadRoster && readCachedSheet(squad);
-    const cachedWeek = week && readCachedSheet(week);
-    if (cachedRoster) renderRoster(cachedRoster);
-    if (cachedWeek) {
-      renderWeek(cachedWeek);
-      if (forceRefresh || !readCachedSheet(week, freshFor)) {
-        $("week-state").textContent = "Showing saved results while checking Google Sheets…";
-      }
-    }
+  if (reloadRoster) updateRoster({ forceRefresh });
+  if (!week) return;
+  if (fresh) {
+    prefetchNearbyWeeks(week, period);
+    return;
   }
-  const loadRoster = async () => {
-    if (!squad || !reloadRoster) return;
-    try {
-      const rows = (!forceRefresh && readCachedSheet(squad, freshFor)) || await fetchSheet(squad);
-      if (period === activePeriod && rosterTab(period)?.gid === squad.gid) renderRoster(rows);
-    } catch {
-      if (period === activePeriod && rosterTab(period)?.gid === squad.gid && !background && !readCachedSheet(squad)) $("roster").textContent = "Couldn’t load the squad.";
+  try {
+    const rows = await fetchSheet(week);
+    if (request === revision) {
+      renderWeek(rows);
+      prefetchNearbyWeeks(week, period);
     }
-  };
-  const loadWeek = async () => {
-    if (!week) return;
-    try {
-      const rows = (!forceRefresh && readCachedSheet(week, freshFor)) || await fetchSheet(week);
-      if (request === revision) {
-        renderWeek(rows);
-        prefetchNearbyWeeks(week, period);
-      }
-    } catch {
-      if (request === revision) $("week-state").textContent = !$("sections").hidden ? "Refresh failed. Showing the last loaded results." : "Couldn’t load this gameweek. Try Refresh data.";
-    }
-  };
-  await Promise.all([loadRoster(), loadWeek()]);
+  } catch {
+    if (request === revision) $("week-state").textContent = cached ?
+      "Refresh failed. Showing saved results." : "Couldn’t load this gameweek. Try Refresh data.";
+  }
 }
 
-async function refresh() {
+function applyTabs(nextTabs) {
+  const previousWeek = activeWeek?.gid;
+  tabs = nextTabs;
+  const published = publishedPeriods();
+  if (live || !published.includes(activePeriod)) activePeriod = published.at(-1);
+  if (!activePeriod) throw new Error("The workbook has no supported GP or GW tabs.");
+  const weeks = availableWeeks(activePeriod);
+  activeWeek = (!live && weeks.find(week => week.gid === previousWeek)) || weeks.at(-1);
+  renderNavigation();
+  $("dashboard").hidden = false;
+}
+
+async function refresh({ forceRefresh = false } = {}) {
   if (refreshing) return;
   refreshing = true;
   $("refresh").disabled = true;
   try {
     const nextTabs = await fetchSheet();
-    const previousPeriod = activePeriod;
-    const previousWeek = activeWeek?.gid;
-    tabs = nextTabs;
-    if (live || !activePeriod) {
-      activePeriod = periods.findLast(period => rosterTab(period) || availableWeeks(period).length) ?? periods[0];
-    }
-    const weeks = availableWeeks(activePeriod);
-    activeWeek = !live && activePeriod === previousPeriod ? (weeks.find(week => week.gid === previousWeek) ?? weeks.at(-1)) : weeks.at(-1);
-    renderNavigation();
-    $("dashboard").hidden = false;
-    const background = previousPeriod === activePeriod && previousWeek === activeWeek?.gid && !$("sections").hidden;
-    await renderSelection({ background, forceRefresh: true });
-    readAt = new Date();
+    applyTabs(nextTabs);
+    $("notice").textContent = "";
     $("notice").className = "";
-    $("notice").textContent = `Google Sheets · Checked at ${readAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    await renderSelection({ forceRefresh });
   } catch {
-    if (!readAt && !$("dashboard").hidden && $("sections").hidden && activeWeek) {
-      $("week-state").textContent = "Couldn’t load this gameweek. Try Refresh data.";
-      if (rosterTab(activePeriod) && !readCachedSheet(rosterTab(activePeriod))) {
-        $("roster").textContent = "Couldn’t load the squad.";
-      }
-    }
     $("notice").className = "error";
-    $("notice").textContent = (readAt || !$("sections").hidden) ? "Couldn’t refresh Google Sheets. Showing previously loaded data." :
+    $("notice").textContent = activePeriod ? "Couldn’t refresh the workbook tabs. Showing saved selections." :
       "Couldn’t connect to the published TIG workbook. Try Refresh data.";
   } finally {
     refreshing = false;
@@ -376,23 +384,16 @@ if (typeof document !== "undefined") {
     activeWeek = availableWeeks(activePeriod).find(week => week.number === Number($("week").value));
     renderSelection({ reloadRoster: false });
   });
-  $("refresh").addEventListener("click", refresh);
+  $("squad").addEventListener("toggle", () => updateRoster());
+  $("refresh").addEventListener("click", () => refresh({ forceRefresh: true }));
   const cachedTabs = readCachedSheet();
   if (cachedTabs?.length) {
-    tabs = cachedTabs;
-    activePeriod = periods.findLast(period => rosterTab(period) || availableWeeks(period).length) ?? periods[0];
-    activeWeek = availableWeeks(activePeriod).at(-1);
-    renderNavigation();
-    $("dashboard").hidden = false;
-    $("week-title").textContent = activeWeek ? `Gameweek ${activeWeek.number}` : "Gameweek results";
-    const squad = rosterTab(activePeriod);
-    const cachedRoster = squad && readCachedSheet(squad);
-    const cachedWeek = activeWeek && readCachedSheet(activeWeek);
-    $("roster").textContent = squad ? "Loading squad…" : "No squad published for this GP.";
-    if (cachedRoster) renderRoster(cachedRoster);
-    if (cachedWeek) {
-      renderWeek(cachedWeek);
-      $("notice").textContent = "Showing saved results while checking Google Sheets…";
+    try {
+      applyTabs(cachedTabs);
+      $("notice").textContent = "";
+      renderSelection();
+    } catch {
+      // Wait for the current tab list if the saved one has no supported tabs.
     }
   }
   refresh();
