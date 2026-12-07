@@ -9,7 +9,9 @@ The dashboard reads the published TIG workbook. Keep automatic republishing enab
 | 3 | 11–30 |
 | 4 | 31–38 |
 
-The Scores table omits worksheet columns A–C. Scores, DC statuses and Races and H2H values come from the sheet. The frontend rechecks on load, on Refresh data and every five minutes while the page is visible.
+The dashboard lists published GPs and opens the latest matching gameweek. The score table shows Player, Assignment, Raw, Multiplier and Final with the two manager rows highlighted. The DC, H2H and Races panels display the values supplied by the selected gameweek sheet. The Squad control opens the GP roster and team members.
+
+The frontend checks for changes on load, on Refresh data and every five minutes while the page is visible. Saved results can appear immediately, and the dashboard preloads nearby published gameweeks. The roster loads when Squad is opened. Netlify caches successful sheet responses for up to 60 seconds.
 
 ## Deploy to Netlify
 

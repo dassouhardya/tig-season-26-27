@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIG Season 26/27</title>
+<meta name="description" content="TIG gameweek scores, DC results, head-to-head sets and race stats.">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="container masthead-inner">
+    <h1>TIG SEASON 26/27</h1>
+    <button id="refresh" class="refresh" type="button">Refresh data</button>
+  </div>
+</header>
+<main class="container">
+  <p id="notice" role="status">Loading published results…</p>
+  <div id="dashboard" class="layout" hidden>
+    <aside class="sidebar">
+      <nav id="periods" aria-label="Grand prix"></nav>
+      <details id="squad">
+        <summary>Squad</summary>
+        <div class="squad-content">
+          <div id="roster"></div>
+          <h2>Team Members</h2>
+          <ul class="team-members">
+            <li>Debreet Da</li>
+            <li>Avideep Da</li>
+            <li>Rishabh</li>
+            <li>Souhardya</li>
+          </ul>
+        </div>
+      </details>
+    </aside>
+    <div class="results">
+      <div class="week-bar">
+        <div class="week-select"><label for="week">Gameweek</label><select id="week"></select></div>
+        <p id="week-state" role="status"></p>
+      </div>
+      <div id="sections" hidden>
+        <section class="panel scores" aria-label="Gameweek scores">
+          <div id="score-table" class="table-wrap"></div>
+        </section>
+        <aside class="summary-panels" aria-label="Gameweek results">
+          <section class="panel">
+            <h2>DC Score</h2>
+            <div id="challenges" class="cards"></div>
+          </section>
+          <section class="panel">
+            <h2>H2H Score</h2>
+            <div id="matchups" class="cards"></div>
+          </section>
+          <section class="panel">
+            <h2>Races</h2>
+            <div id="races" class="cards"></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
