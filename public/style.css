@@ -56,7 +56,7 @@ main { padding-block: 10px; }
 .week-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; }
 .week-select { display: flex; align-items: center; gap: 7px; font-size: .8rem; font-weight: 700; }
 select { border: 1px solid #6f7b8e; border-radius: 5px; color: #fff; background: var(--surface); padding: 3px 7px; }
-#sections { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 46%, 540px); align-items: start; gap: 10px; }
+#sections { display: grid; grid-template-columns: minmax(0, 1fr) clamp(145px, 24%, 260px); align-items: start; gap: 10px; }
 table {
   width: 100%; table-layout: fixed; border-collapse: collapse;
   font-size: var(--table-font); font-variant-numeric: tabular-nums;
@@ -79,7 +79,11 @@ td:first-child { font-weight: 650; }
 tbody tr:nth-child(even) { background: #292e37; }
 tr.manager td { background: #3a3023; color: #ffe2a7; }
 tr.total td { background: #303e56; font-weight: 750; }
-.summary-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+td.position-defender { background: #214d78; }
+td.position-midfielder { background: #533b73; }
+td.position-forward { background: #77401e; }
+td.position-substitute { background: #414a58; }
+.summary-panels { display: grid; gap: 10px; }
 .cards { display: grid; gap: 4px; padding: 5px; font-size: clamp(.7rem, 1.75dvh, .875rem); text-align: left; }
 .card { border: 1px solid var(--grid); background: #2b313a; padding: 4px; overflow-wrap: anywhere; }
 .card h3 { font-size: inherit; margin-bottom: 2px; text-align: center; }

@@ -123,6 +123,43 @@ async function warmSelections() {
   }
 }
 
+function lineupRoles(rows, playerColumn, total) {
+  if (playerColumn < 0) return new Map();
+  const formationPattern = /^([0-5])\s*[-–—]\s*([0-5])\s*[-–—]\s*([0-3])$/;
+  const formations = rows.map(row =>
+    row[playerColumn]?.replace(/^\((.*)\)$/, "$1").trim().match(formationPattern));
+  const formationIndex = formations.findIndex(formation =>
+    formation && formation.slice(1).reduce((sum, count) => sum + Number(count), 0) === 10);
+  const roles = new Map();
+  if (formationIndex < 0) return roles;
+
+  const counts = formations[formationIndex].slice(1).map(Number);
+  const outfield = ["Defender", "Midfielder", "Forward"].flatMap((role, index) =>
+    Array(counts[index]).fill(role));
+  const benchLabel = /^(?:sub(?:s|stitutes?)?|bench)\s*:?$/i;
+  let starters = 0;
+  let bench = false;
+  const lastNamedRow = rows.findLastIndex(row => Boolean(row[playerColumn]));
+  for (let index = formationIndex + 1; index < rows.length; index++) {
+    const row = rows[index];
+    const name = row[playerColumn];
+    if ((row === total && index >= lastNamedRow) || /^total\b/i.test(name ?? "")) break;
+    if (benchLabel.test(name ?? "")) {
+      bench = true;
+      continue;
+    }
+    // A blank slot within an unfinished XI does not shift subsequent positions.
+    if (!name && (bench || starters === 0 || starters > outfield.length)) continue;
+    if (starters === 0 && !bench) {
+      starters++;
+      continue;
+    }
+    const role = bench || starters > outfield.length ? "Substitute" : outfield[starters++ - 1];
+    if (name) roles.set(row, role);
+  }
+  return roles;
+}
+
 export function scoresFrom(rows) {
   const shown = rows.map(row => row.slice(3));
   const header = shown.findIndex(row => row.some(cell => key(cell) === "final"));
@@ -163,12 +200,14 @@ export function scoresFrom(rows) {
       extras.push(cells);
     }
   }
-  const scoreRows = header < 0 ? [] : left.slice(header + 1).filter(row => columns.some(col => row[col]));
+  const lineupRows = header < 0 ? [] : left.slice(header + 1);
+  const scoreRows = lineupRows.filter(row => columns.some(col => row[col]));
   const lineupColumn = header < 0 ? -1 : shown[header].findIndex(cell => ["player", "column1"].includes(key(cell)));
   const total = finalColumn < 0 ? undefined : scoreRows.findLast(row =>
     row[finalColumn] && Number.isFinite(Number(row[finalColumn])) &&
     (lineupColumn < 0 || !row[lineupColumn] || /^total\b/i.test(row[lineupColumn])));
-  return { columns, scoreRows, headers, total, finalColumn, challenges, matchups, extras };
+  const roles = lineupRoles(lineupRows, lineupColumn, total);
+  return { columns, scoreRows, headers, total, finalColumn, roles, challenges, matchups, extras };
 }
 
 function node(tag, value, className) {
@@ -238,7 +277,7 @@ function renderRoster(rows) {
 }
 
 function renderScores(data) {
-  const { columns, headers, scoreRows, total } = data;
+  const { columns, headers, scoreRows, total, roles } = data;
   if (!scoreRows.length) {
     $("score-table").replaceChildren(node("p", "No score rows published.", "empty"));
     return;
@@ -260,7 +299,13 @@ function renderScores(data) {
     else if (rowIndex < 2) line.className = "manager";
     columns.forEach((col, index) => {
       const value = line.insertCell();
-      value.textContent = row[col] || (row === total && headers[index] === "Player" ? "Total" : "");
+      const isPlayer = headers[index] === "Player";
+      value.textContent = row[col] || (row === total && isPlayer ? "Total" : "");
+      const role = isPlayer && roles.get(row);
+      if (role) {
+        value.className = `position-${role.toLowerCase()}`;
+        value.title = role;
+      }
     });
   }
   $("score-table").replaceChildren(table);
