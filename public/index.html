@@ -20,19 +20,19 @@
   <div id="dashboard" class="layout" hidden>
     <aside class="sidebar">
       <nav id="periods" aria-label="Grand prix"></nav>
-      <details id="squad">
-        <summary>Squad</summary>
-        <div class="squad-content">
-          <div id="roster"></div>
-          <h2>Team Members</h2>
-          <ul class="team-members">
-            <li>Debreet Da</li>
-            <li>Avideep Da</li>
-            <li>Rishabh</li>
-            <li>Souhardya</li>
-          </ul>
-        </div>
-      </details>
+      <section class="panel squad" aria-labelledby="squad-title">
+        <h2 id="squad-title">Squad</h2>
+        <div id="roster"></div>
+      </section>
+      <section class="panel members" aria-labelledby="members-title">
+        <h2 id="members-title">Team Members</h2>
+        <ul class="team-members">
+          <li>Debreet Da</li>
+          <li>Avideep Da</li>
+          <li>Rishabh</li>
+          <li>Souhardya</li>
+        </ul>
+      </section>
     </aside>
     <div class="results">
       <div class="week-bar">
@@ -52,11 +52,11 @@
             <h2>H2H Score</h2>
             <div id="matchups" class="cards"></div>
           </section>
-          <section class="panel">
-            <h2>Races</h2>
-            <div id="races" class="cards"></div>
-          </section>
         </aside>
+        <section class="panel race-panel" aria-labelledby="races-title">
+          <h2 id="races-title">Races</h2>
+          <div id="races" class="cards"></div>
+        </section>
       </div>
     </div>
   </div>
