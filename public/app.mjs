@@ -272,6 +272,16 @@ function card(title, className = "") {
   return element;
 }
 
+function metric(label, values, labelClass = "") {
+  const row = node("p", "", "metric");
+  const present = values.filter(Boolean);
+  const numbers = present.filter(value => /^[-+−]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?$/.test(value));
+  const text = present.filter(value => !numbers.includes(value));
+  row.append(node("span", [label, ...text].filter(Boolean).join(" · "), labelClass));
+  if (numbers.length) row.append(node("strong", numbers.join(" · "), "metric-value"));
+  return row;
+}
+
 function renderCards(data) {
   const challenges = data.challenges.map(({ title, values }) => {
     const [score, status, ...details] = values;
@@ -279,9 +289,7 @@ function renderCards(data) {
     const kind = /^achieved$/i.test(normalized ?? "") ? "dc-pass" :
       /^not achieved$/i.test(normalized ?? "") ? "dc-fail" : "";
     const element = card(title, kind);
-    const result = node("p", "", "metric");
-    result.append(node("strong", score ?? ""), node("span", normalized ?? "", "tag"));
-    element.append(result);
+    element.append(metric(normalized, [score], "tag"));
     if (details.length) element.append(node("p", details.join(" · ")));
     return element;
   });
@@ -293,9 +301,7 @@ function renderCards(data) {
     const groups = data.matchups.filter(group => group.kind === kind).map(({ title, rows }) => {
       const element = card(kind === "races" && raceLabel.test(title) ? "" : title, kind);
       for (const [label, ...values] of rows) {
-        const metric = node("p", "", "metric");
-        metric.append(node("span", label), node("strong", values.filter(Boolean).join(" · ")));
-        element.append(metric);
+        element.append(metric(label, values));
       }
       return element;
     });
